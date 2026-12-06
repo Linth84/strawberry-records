@@ -2,8 +2,15 @@ import {useState,useEffect} from 'react'
 import './App.css'
 import { FFmpeg } from '@ffmpeg/ffmpeg'
 import { fetchFile } from '@ffmpeg/util'
-import coreURL from '@ffmpeg/core?url'
-import wasmURL from '@ffmpeg/core/wasm?url'
+const coreURL = new URL(
+  `${import.meta.env.BASE_URL}ffmpeg/ffmpeg-core.js`,
+  window.location.origin
+).href;
+
+const wasmURL = new URL(
+  `${import.meta.env.BASE_URL}ffmpeg/ffmpeg-core.wasm`,
+  window.location.origin
+).href;
 export default function App(){
  const [file,F]=useState(null),[url,U]=useState(''),[rpm,R]=useState(20),[size,S]=useState(95),[minutes,M]=useState(0),[seconds,T]=useState(37),[loop,L]=useState(false),[playing,P]=useState(true),[busy,B]=useState(false),[progress,G]=useState(0),[error,E]=useState(''),[x,X]=useState(50),[y,Y]=useState(50);
  useEffect(()=>{if(!file){U('');return}const u=URL.createObjectURL(file);U(u);return()=>URL.revokeObjectURL(u)},[file]);
