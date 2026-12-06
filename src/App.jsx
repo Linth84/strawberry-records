@@ -175,7 +175,7 @@ export default function App() {
 
       const codec = transparent
         ? [
-          '-c:v', 'libvpx-vp9',
+          '-c:v', 'libvpx',
           '-pix_fmt', 'yuva420p',
           '-crf', '28',
           '-b:v', '0',
