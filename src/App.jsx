@@ -28,6 +28,9 @@ export default function App() {
   const [log, setLog] = useState('')
   const [x, X] = useState(50)
   const [y, Y] = useState(50)
+  const [format, setFormat] = useState('webm')
+
+  const transparent = format === 'webm'
 
   useEffect(() => {
     if (!file) {
@@ -71,7 +74,11 @@ export default function App() {
 
         if (match) {
           const rendered = Number(match[1])
-          G(Math.min(99, Math.floor(rendered / frames * 100)))
+
+          G(previous => Math.max(
+            previous,
+            Math.min(99, Math.floor(rendered / frames * 100))
+          ))
         }
       })
 
@@ -95,10 +102,16 @@ export default function App() {
       canvas.width = 1080
       canvas.height = 1080
 
-      const ctx = canvas.getContext('2d')
+      const ctx = canvas.getContext('2d', {
+        alpha: true
+      })
 
-      ctx.fillStyle = '#000000'
-      ctx.fillRect(0, 0, 1080, 1080)
+      ctx.clearRect(0, 0, 1080, 1080)
+
+      if (!transparent) {
+        ctx.fillStyle = '#000000'
+        ctx.fillRect(0, 0, 1080, 1080)
+      }
 
       const img = await createImageBitmap(file)
 
@@ -135,22 +148,49 @@ export default function App() {
         await fetchFile(png)
       )
 
-      setStatus('Renderizando video MP4...')
+      setStatus(
+        transparent
+          ? 'Renderizando WebM transparente...'
+          : 'Renderizando video MP4...'
+      )
 
-      ffmpeg.on('progress', ({ progress }) => {
-        if (Number.isFinite(progress)) {
-          G(previous => Math.max(
-            previous,
-            Math.min(99, Math.floor(progress * 100))
-          ))
-        }
-      })
+      const filter = transparent
+        ? (
+          `format=rgba,` +
+          `rotate=2*PI*${actualRpm}/60*t:` +
+          `ow=iw:oh=ih:c=black@0,` +
+          `pad=1920:1080:420:0:color=black@0,` +
+          `format=yuva420p`
+        )
+        : (
+          `rotate=2*PI*${actualRpm}/60*t:` +
+          `ow=iw:oh=ih:c=black,` +
+          `pad=1920:1080:420:0:black,` +
+          `format=yuv420p`
+        )
 
-      const filter =
-        `rotate=2*PI*${actualRpm}/60*t:` +
-        `ow=iw:oh=ih:c=black,` +
-        `pad=1920:1080:420:0:black,` +
-        `format=yuv420p`
+      const output = transparent
+        ? 'output.webm'
+        : 'output.mp4'
+
+      const codec = transparent
+        ? [
+          '-c:v', 'libvpx-vp9',
+          '-pix_fmt', 'yuva420p',
+          '-crf', '28',
+          '-b:v', '0',
+          '-deadline', 'realtime',
+          '-cpu-used', '6',
+          '-auto-alt-ref', '0',
+          '-threads', '1'
+        ]
+        : [
+          '-c:v', 'libx264',
+          '-preset', 'fast',
+          '-crf', '23',
+          '-threads', '1',
+          '-movflags', '+faststart'
+        ]
 
       const code = await ffmpeg.exec([
         '-loop', '1',
@@ -159,13 +199,9 @@ export default function App() {
         '-vf', filter,
         '-frames:v', String(frames),
         '-an',
-        '-c:v', 'libx264',
-        '-preset', 'fast',
-        '-crf', '23',
-        '-threads', '1',
-        '-movflags', '+faststart',
+        ...codec,
         '-y',
-        'output.mp4'
+        output
       ])
 
       if (code !== 0) {
@@ -176,15 +212,20 @@ export default function App() {
 
       setStatus('Preparando descarga...')
 
-      const bytes = await ffmpeg.readFile('output.mp4')
+      const bytes = await ffmpeg.readFile(output)
 
       const videoURL = URL.createObjectURL(
-        new Blob([bytes], { type: 'video/mp4' })
+        new Blob([bytes], {
+          type: transparent ? 'video/webm' : 'video/mp4'
+        })
       )
 
       const a = document.createElement('a')
+
       a.href = videoURL
-      a.download = 'Strawberry_Records.mp4'
+      a.download = transparent
+        ? 'Strawberry_Records_Transparent.webm'
+        : 'Strawberry_Records.mp4'
 
       document.body.appendChild(a)
       a.click()
@@ -218,7 +259,17 @@ export default function App() {
 
       <main>
         <section>
-          <div className="preview">
+          <div
+            className="preview"
+            style={transparent ? {
+              backgroundColor: '#ccc',
+              backgroundImage:
+                'conic-gradient(#999 25%, #ccc 0 50%, #999 0 75%, #ccc 0)',
+              backgroundSize: '24px 24px'
+            } : {
+              background: '#000'
+            }}
+          >
             {url ? (
               <img
                 key={url}
@@ -261,6 +312,24 @@ export default function App() {
               onChange={e => F(e.target.files[0] || null)}
               disabled={busy}
             />
+          </label>
+
+          <label>
+            Formato de exportación
+
+            <select
+              value={format}
+              onChange={e => setFormat(e.target.value)}
+              disabled={busy}
+            >
+              <option value="webm">
+                WebM — Fondo transparente
+              </option>
+
+              <option value="mp4">
+                MP4 — Fondo negro
+              </option>
+            </select>
           </label>
 
           <label>
@@ -390,7 +459,11 @@ export default function App() {
             disabled={!file || busy}
             onClick={render}
           >
-            {busy ? 'Procesando…' : 'Export MP4'}
+            {busy
+              ? 'Procesando…'
+              : transparent
+                ? 'Export WebM'
+                : 'Export MP4'}
           </button>
 
           {status && (
